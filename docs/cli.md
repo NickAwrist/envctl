@@ -8,6 +8,8 @@
 ## Install
 
 ```sh
+git clone https://github.com/NickAwrist/envctl.git
+cd envctl
 go build -o ~/.local/bin/envctl ./cmd/envctl
 ```
 
@@ -32,6 +34,12 @@ envctl init
 ```
 
 This creates `~/.local/share/envctl/vault.enc` (`0600`) and `~/.config/envctl/config.json` (`0600`). You can also pass `--password-file <path>` or `--stdin` for non-interactive setup.
+
+The new vault starts locked. Unlock it before storing secrets:
+
+```sh
+envctl unlock
+```
 
 ## Unlock modes
 
@@ -116,7 +124,11 @@ envctl run -- pnpm dev
 envctl run --env-file .env.local --override -- bun run src/index.ts
 ```
 
-If the vault is locked when you run `envctl run` in an interactive terminal, it prompts for your master password inline, unlocks the daemon, and launches the command.
+Without `--env-file`, `envctl run` reads `./.env` if it exists and skips it otherwise. A file named by `--env-file` must exist.
+
+If the vault is locked when you run `envctl run` in an interactive terminal, it prompts for your master password inline, unlocks the daemon, and launches the command. Without a terminal it fails and asks you to run `envctl unlock` first.
+
+A malformed reference such as `%ENVCTL-KEY` is passed to the command unchanged, and `envctl run` prints a warning naming the variable.
 
 `envctl run` also resolves `%ENVCTL-<KEY>%` references in variables that are already in its environment (for example from a systemd `EnvironmentFile` or Docker Compose), the same way the SDK does. A variable already set in the environment wins over the `.env` file unless `--override` is passed.
 
@@ -138,7 +150,7 @@ envctl passwd   # changes the master password and re-encrypts the vault with a n
 | --- | --- |
 | `ENVCTL_CONFIG_DIR` | Overrides the config directory (default `$XDG_CONFIG_HOME/envctl` or `~/.config/envctl`) |
 | `ENVCTL_DATA_DIR` | Overrides the vault directory (default `$XDG_DATA_HOME/envctl` or `~/.local/share/envctl`) |
-| `ENVCTL_SOCKET` | Overrides the daemon Unix socket path |
+| `ENVCTL_SOCKET` | Overrides the daemon Unix socket path. The default is `$XDG_RUNTIME_DIR/envctl/agent.sock`. If `XDG_RUNTIME_DIR` is unset or that path is too long for a Unix socket, envctl uses `envctl-<uid>/agent.sock` under `$TMPDIR` (usually `/tmp`). `envctl status` shows the path in use. |
 | `NO_COLOR` | Disables ANSI colors on terminal output |
 
 `envctl` creates these directories with mode `0700` when they do not exist. It never changes an existing directory: one that other users can access is rejected, and a socket path that points at an existing non-socket file is refused. A daemon serves one vault, so use a separate `ENVCTL_SOCKET` for each `ENVCTL_DATA_DIR`. Commands fail if the daemon on the socket serves a different vault.

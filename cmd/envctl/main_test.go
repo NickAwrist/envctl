@@ -180,6 +180,26 @@ func TestCLIEndToEnd(t *testing.T) {
 		t.Fatalf("expected exit 127 for a missing command, got %d: %q", ws.ExitStatus(), out)
 	}
 
+	// Without --env-file a missing ./.env is skipped, so references from the
+	// environment still resolve. A missing file named by --env-file is an error.
+	noDotenv := exec.Command(bin, "run", "--", "sh", "-c", `printf %s "$FROM_ENV"`)
+	noDotenv.Dir = t.TempDir()
+	noDotenv.Env = append(env, "FROM_ENV=%ENVCTL-OPENROUTER_API_KEY%")
+	if out, err := noDotenv.CombinedOutput(); err != nil || string(out) != "sk-or-live-999" {
+		t.Fatalf("run without a .env: err=%v out=%q", err, out)
+	}
+	if out, err := runCLI("", "run", "--env-file", filepath.Join(dir, "missing.env"), "--", "true"); err == nil {
+		t.Fatalf("expected a missing --env-file to fail, got %q", out)
+	}
+	if out, err := runCLI("", "run", "--env-file", typoPath, "--", "true"); err != nil || !strings.Contains(out, "malformed reference in API_KEY") {
+		t.Fatalf("expected run to warn about the unterminated reference: err=%v out=%q", err, out)
+	}
+	overridden := exec.Command(bin, "run", "--env-file", typoPath, "--", "true")
+	overridden.Env = append(env, "API_KEY=real")
+	if out, err := overridden.CombinedOutput(); err != nil || strings.Contains(string(out), "malformed") {
+		t.Fatalf("expected no warning when the environment overrides the malformed value: err=%v out=%q", err, out)
+	}
+
 	// passwd retires the data key the daemon holds, so it locks the vault. Only
 	// the new password unlocks it, and the secrets survive.
 	newPwFile := filepath.Join(dir, "new-pw.txt")
@@ -205,8 +225,8 @@ func TestCLIEndToEnd(t *testing.T) {
 	if out, err := runCLI("", "lock"); err != nil {
 		t.Fatalf("lock failed: %v\n%s", err, out)
 	}
-	if _, err := runCLI("", "get", "OPENROUTER_API_KEY"); err == nil {
-		t.Fatalf("expected get after lock to fail")
+	if out, err := runCLI("", "get", "OPENROUTER_API_KEY"); err == nil || !strings.Contains(out, "envctl unlock") {
+		t.Fatalf("expected get after lock to fail and point at 'envctl unlock': err=%v out=%q", err, out)
 	}
 }
 

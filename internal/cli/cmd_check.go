@@ -39,7 +39,7 @@ func (a *App) cmdCheck(args []string) error {
 		}
 	}
 	if len(malformed) > 0 {
-		return fmt.Errorf("malformed reference in %s: expected %%ENVCTL-<KEY>%% (uppercase prefix, closing %%)", strings.Join(malformed, ", "))
+		return fmt.Errorf("malformed reference in %s: %s", strings.Join(malformed, ", "), malformedRefHint)
 	}
 	if len(neededSet) == 0 {
 		a.out.DimInfo("No %%ENVCTL-...%% references found in %s.", *envFile)
