@@ -107,17 +107,21 @@ func errNoVault(vaultPath string) error {
 	return fmt.Errorf("%w at %s (run 'envctl init' first)", vault.ErrVaultNotFound, vaultPath)
 }
 
-// explainLocked replaces a "vault is locked" error with "vault not found" when
-// no vault has been created yet.
+// malformedRefHint describes a well-formed reference for errors and warnings
+// about malformed ones.
+const malformedRefHint = "expected %ENVCTL-<KEY>% (uppercase prefix, closing %)"
+
+// explainLocked tells the user how to get past a "vault is locked" error: run
+// 'envctl unlock', or 'envctl init' when no vault has been created yet.
 func explainLocked(err error) error {
 	if !errors.Is(err, daemon.ErrDaemonUnavailable) && !errors.Is(err, daemon.ErrLocked) {
 		return err
 	}
 	vaultPath, pathErr := paths.VaultFile()
-	if pathErr != nil || vault.Exists(vaultPath) {
-		return err
+	if pathErr == nil && !vault.Exists(vaultPath) {
+		return errNoVault(vaultPath)
 	}
-	return errNoVault(vaultPath)
+	return fmt.Errorf("%w; run 'envctl unlock' first", err)
 }
 
 func isTerminal(f *os.File) bool {

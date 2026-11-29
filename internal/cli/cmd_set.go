@@ -51,7 +51,7 @@ func (a *App) cmdSet(args []string) error {
 	}
 	st, err := client.Status()
 	if errors.Is(err, daemon.ErrDaemonUnavailable) || (err == nil && st.Locked) {
-		return fmt.Errorf("%w; run 'envctl unlock' first", daemon.ErrLocked)
+		return daemon.ErrLocked
 	}
 	if err != nil {
 		return err
